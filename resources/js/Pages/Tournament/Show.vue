@@ -589,6 +589,7 @@ function isMyMatch(match) {
                                     {{ row.nickname }}
                                     <span v-if="row.entry_id === my_entry_id" class="ml-1 text-sm font-normal text-bx-rail">(tú)</span>
                                 </span>
+                                <span v-if="row.stage" class="bx-tag shrink-0" :class="row.stage === 'Campeón' ? '' : 'bx-tag-muted'">{{ row.stage }}</span>
                             </div>
                         </td>
                         <td class="py-2 text-right font-bold text-zinc-100">{{ row.wins }}</td>

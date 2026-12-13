@@ -13,6 +13,9 @@ const props = defineProps({
 
 const isTeams = computed(() => props.tournament.format === 'teams');
 
+// Hasta dónde llegó en la eliminación: el campeón resalta, los demás van en gris.
+const stageClass = (stage) => ['bx-tag shrink-0', stage === 'Campeón' ? '' : 'bx-tag-muted'];
+
 const openRound = ref(null);
 
 function toggleRound(number) {
@@ -62,6 +65,7 @@ function phaseLabel(phase) {
                             <div class="flex items-center gap-2">
                                 <Avatar :nickname="row.nickname" :url="row.avatar_url" size="h-7 w-7" text="text-[11px]" />
                                 <span class="font-medium text-zinc-100 [overflow-wrap:anywhere]">{{ row.nickname }}</span>
+                                <span v-if="row.stage" :class="stageClass(row.stage)">{{ row.stage }}</span>
                             </div>
                         </td>
                         <td class="py-2 text-right font-bold text-zinc-100">{{ row.wins }}</td>

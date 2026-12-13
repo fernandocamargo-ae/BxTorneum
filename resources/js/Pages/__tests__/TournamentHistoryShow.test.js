@@ -32,6 +32,24 @@ describe('Tournament/HistoryShow', () => {
         expect(wrapper.text()).toContain('Subcampeon');
     });
 
+    it('shows how far each entry got in the elimination', () => {
+        const wrapper = mount(HistoryShow, {
+            props: {
+                ...baseProps,
+                standings: [
+                    { entry_id: 1, nickname: 'Ganador', wins: 3, stage: 'Campeón' },
+                    { entry_id: 2, nickname: 'Subcampeon', wins: 2, stage: 'Finalista' },
+                    { entry_id: 3, nickname: 'Fuera', wins: 2, stage: null },
+                ],
+            },
+        });
+
+        const rows = wrapper.findAll('tbody tr').map((row) => row.text());
+        expect(rows[0]).toContain('Campeón');
+        expect(rows[1]).toContain('Finalista');
+        expect(rows[2]).not.toMatch(/Campeón|Finalista|Semifinal/);
+    });
+
     it('keeps round details collapsed until clicked', async () => {
         const wrapper = mount(HistoryShow, { props: baseProps });
 

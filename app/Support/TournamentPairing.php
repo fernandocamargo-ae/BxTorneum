@@ -44,19 +44,69 @@ class TournamentPairing
             $order = array_values(array_diff($order, [$byeEntry]));
         }
 
-        $remaining = $order;
+        $budget = self::SEARCH_BUDGET;
+        $pairs = self::pairWithoutRematches($order, $previousMatchups, $budget)
+            ?? self::pairGreedily($order, $previousMatchups);
+
+        if ($byeEntry !== null) {
+            $pairs[] = [$byeEntry, null];
+        }
+
+        return $pairs;
+    }
+
+    /** How many pairings the search may try before giving up and allowing rematches. */
+    private const SEARCH_BUDGET = 20000;
+
+    /**
+     * Pairs from the top down, each entry with the closest-ranked opponent it has not faced,
+     * backing up when that choice would leave someone further down with only rematches.
+     * Null when no rematch-free round exists (or the search ran out of budget).
+     *
+     * @param  array<int>  $remaining  entry_ids, best-to-worst
+     * @param  array<int, array<int>>  $previousMatchups
+     * @return array<int, array{0:int,1:int}>|null
+     */
+    private static function pairWithoutRematches(array $remaining, array $previousMatchups, int &$budget): ?array
+    {
+        if ($remaining === []) {
+            return [];
+        }
+
+        $current = array_shift($remaining);
+        $faced = $previousMatchups[$current] ?? [];
+
+        foreach ($remaining as $index => $candidate) {
+            if (in_array($candidate, $faced, true) || --$budget < 0) {
+                continue;
+            }
+
+            $rest = $remaining;
+            array_splice($rest, $index, 1);
+            $restPairs = self::pairWithoutRematches($rest, $previousMatchups, $budget);
+            if ($restPairs !== null) {
+                return [[$current, $candidate], ...$restPairs];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Fallback when a rematch cannot be avoided: first fresh opponent from the top down.
+     *
+     * @param  array<int>  $remaining
+     * @return array<int, array{0:int,1:int}>
+     */
+    private static function pairGreedily(array $remaining, array $previousMatchups): array
+    {
         $pairs = [];
 
         while (count($remaining) > 0) {
             $current = array_shift($remaining);
             $opponentIndex = self::findOpponent($current, $remaining, $previousMatchups);
-            $opponent = $remaining[$opponentIndex];
+            $pairs[] = [$current, $remaining[$opponentIndex]];
             array_splice($remaining, $opponentIndex, 1);
-            $pairs[] = [$current, $opponent];
-        }
-
-        if ($byeEntry !== null) {
-            $pairs[] = [$byeEntry, null];
         }
 
         return $pairs;

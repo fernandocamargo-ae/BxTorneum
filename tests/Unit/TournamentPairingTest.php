@@ -52,6 +52,29 @@ class TournamentPairingTest extends TestCase
         $this->assertSame([1, 2, 3, 4], $paired);
     }
 
+    public function test_swiss_round_looks_ahead_so_the_bottom_tables_do_not_repeat_a_match(): void
+    {
+        // Bottom of the 22 November team tournament before round 5: taking the first fresh
+        // opponent from the top down left the last two teams with a rematch.
+        $standings = array_map(fn ($id) => [
+            'entry_id' => $id, 'wins' => $id <= 2 ? 2 : 1, 'matches_played' => 4, 'opponent_win_percentage' => 0.5, 'had_bye' => false,
+        ], [1, 2, 3, 4, 5, 6]);
+        $previousMatchups = [1 => [6, 3], 2 => [3, 4, 5], 3 => [2, 1], 4 => [5, 2, 6], 5 => [4, 6, 2], 6 => [1, 5, 4]];
+
+        $pairs = TournamentPairing::pairSwissRound($standings, $previousMatchups);
+
+        $this->assertSame([[1, 4], [2, 6], [3, 5]], $pairs);
+    }
+
+    public function test_swiss_round_keeps_the_top_pairings_as_close_as_possible(): void
+    {
+        $standings = array_map(fn ($id) => [
+            'entry_id' => $id, 'wins' => 0, 'matches_played' => 0, 'opponent_win_percentage' => 0.0, 'had_bye' => false,
+        ], range(1, 8));
+
+        $this->assertSame([[1, 2], [3, 4], [5, 6], [7, 8]], TournamentPairing::pairSwissRound($standings, []));
+    }
+
     public function test_swiss_round_allows_a_rematch_when_it_is_unavoidable(): void
     {
         $standings = [
