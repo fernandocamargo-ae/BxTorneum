@@ -41,6 +41,8 @@ const myNickname = computed(() => page.props.auth?.user?.nickname ?? 'Tú');
 const myAvatar = computed(() => page.props.auth?.user?.avatar_url ?? null);
 const isRegistered = computed(() => props.my_entry_id !== null);
 const showCreateForm = ref(false);
+// Al terminar el oficial, el admin arranca el siguiente desde la cabecera.
+const canCreateNext = computed(() => props.tournament?.status === 'completed' && isAdmin.value && props.can_create_tournament);
 const showEditForm = ref(false);
 const editingMatchId = ref(null);
 
@@ -282,11 +284,67 @@ function isMyMatch(match) {
                     <span v-else>Torneo finalizado</span>
                 </p>
             </div>
-            <ReportExport
-                class="self-start sm:self-auto"
-                :endpoint="`/tournament/${tournament.id}/report/pdf`"
-                :filename="isTeams ? 'reporte-torneo-equipos.pdf' : 'reporte-torneo.pdf'"
-            />
+            <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button v-if="canCreateNext && !showCreateForm" type="button" class="bx-btn" @click="showCreateForm = true">
+                    + Crear un nuevo torneo
+                </button>
+                <ReportExport
+                    :endpoint="`/tournament/${tournament.id}/report/pdf`"
+                    :filename="isTeams ? 'reporte-torneo-equipos.pdf' : 'reporte-torneo.pdf'"
+                />
+            </div>
+        </div>
+
+        <div v-if="canCreateNext && showCreateForm" class="bx-panel p-5">
+            <h3 class="bx-heading mb-4 text-xl">Crear un nuevo torneo</h3>
+            <form class="max-w-sm space-y-4" @submit.prevent="createTournament">
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-zinc-300">Nombre</label>
+                    <input
+                        v-model="createForm.name"
+                        type="text"
+                        class="bx-input w-full"
+                    />
+                    <p v-if="createForm.errors.name" class="mt-1 text-sm text-bx-danger">{{ createForm.errors.name }}</p>
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-zinc-300">Rondas suizas</label>
+                    <input
+                        v-model.number="createForm.swiss_rounds"
+                        type="number"
+                        min="1"
+                        class="bx-input w-full"
+                    />
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-zinc-300">Corte a eliminatorias (top N)</label>
+                    <select
+                        v-model.number="createForm.cut_size"
+                        class="bx-input w-full"
+                    >
+                        <option :value="2">Top 2</option>
+                        <option :value="4">Top 4</option>
+                        <option :value="8">Top 8</option>
+                        <option :value="16">Top 16</option>
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <button
+                        type="submit"
+                        :disabled="createForm.processing"
+                        class="bx-btn"
+                    >
+                        Crear torneo
+                    </button>
+                    <button
+                        type="button"
+                        class="bx-btn-ghost"
+                        @click="showCreateForm = false"
+                    >
+                        Cancelar
+                    </button>
+                </div>
+            </form>
         </div>
 
         <div v-if="tournament.status === 'completed'" class="bg-bx-cobalt">
@@ -596,68 +654,6 @@ function isMyMatch(match) {
                     </tr>
                 </tbody>
             </table>
-        </div>
-
-        <div v-if="tournament.status === 'completed' && isAdmin && can_create_tournament" class="bx-panel p-5">
-            <button
-                v-if="!showCreateForm"
-                type="button"
-                class="min-h-11 font-bold text-zinc-200 transition hover:text-bx-rail"
-                @click="showCreateForm = true"
-            >
-                + Crear un nuevo torneo
-            </button>
-            <template v-else>
-                <h3 class="bx-heading mb-4 text-xl">Crear un nuevo torneo</h3>
-                <form class="max-w-sm space-y-4" @submit.prevent="createTournament">
-                    <div>
-                        <label class="mb-1 block text-sm font-medium text-zinc-300">Nombre</label>
-                        <input
-                            v-model="createForm.name"
-                            type="text"
-                            class="bx-input w-full"
-                        />
-                        <p v-if="createForm.errors.name" class="mt-1 text-sm text-bx-danger">{{ createForm.errors.name }}</p>
-                    </div>
-                    <div>
-                        <label class="mb-1 block text-sm font-medium text-zinc-300">Rondas suizas</label>
-                        <input
-                            v-model.number="createForm.swiss_rounds"
-                            type="number"
-                            min="1"
-                            class="bx-input w-full"
-                        />
-                    </div>
-                    <div>
-                        <label class="mb-1 block text-sm font-medium text-zinc-300">Corte a eliminatorias (top N)</label>
-                        <select
-                            v-model.number="createForm.cut_size"
-                            class="bx-input w-full"
-                        >
-                            <option :value="2">Top 2</option>
-                            <option :value="4">Top 4</option>
-                            <option :value="8">Top 8</option>
-                            <option :value="16">Top 16</option>
-                        </select>
-                    </div>
-                    <div class="flex gap-2">
-                        <button
-                            type="submit"
-                            :disabled="createForm.processing"
-                            class="bx-btn"
-                        >
-                            Crear torneo
-                        </button>
-                        <button
-                            type="button"
-                            class="bx-btn-ghost"
-                            @click="showCreateForm = false"
-                        >
-                            Cancelar
-                        </button>
-                    </div>
-                </form>
-            </template>
         </div>
     </div>
 

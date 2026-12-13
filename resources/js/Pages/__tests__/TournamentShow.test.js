@@ -313,6 +313,29 @@ describe('Tournament/Show', () => {
         expect(wrapper.findAll('form').length).toBe(1);
     });
 
+    it('puts the creation button and its form at the top, above the champion', async () => {
+        const { usePage } = await import('@inertiajs/vue3');
+        usePage.mockReturnValueOnce({ props: { auth: { user: { is_admin: true } } } });
+
+        const wrapper = mount(Show, {
+            props: {
+                tournament: { id: 1, name: 'Copa X', status: 'completed', swiss_rounds: 3, cut_size: 4, current_round: 3, champion_nickname: 'Ganador' },
+                has_tournament_deck: true,
+                my_entry_id: 5,
+                entries: [],
+                standings: [{ entry_id: 5, nickname: 'Ganador', wins: 3, stage: 'Campeón' }],
+                current_round_matches: [],
+                can_create_tournament: true,
+            },
+        });
+
+        const text = () => wrapper.text();
+        expect(text().indexOf('+ Crear un nuevo torneo')).toBeLessThan(text().indexOf('Ganador'));
+
+        await wrapper.findAll('button').find((b) => b.text() === '+ Crear un nuevo torneo').trigger('click');
+        expect(text().indexOf('Rondas suizas')).toBeLessThan(text().indexOf('Ganador'));
+    });
+
     it('hides the creation toggle when can_create_tournament is false even for an admin', async () => {
         const { usePage } = await import('@inertiajs/vue3');
         usePage.mockReturnValueOnce({ props: { auth: { user: { is_admin: true } } } });
