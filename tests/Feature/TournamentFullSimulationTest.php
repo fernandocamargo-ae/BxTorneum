@@ -28,7 +28,7 @@ class TournamentFullSimulationTest extends TestCase
         $tournament = Tournament::firstOrFail();
 
         foreach ($players as $player) {
-            $this->actingAs($player)->post("/tournament/{$tournament->id}/join")->assertRedirect();
+            $this->actingAs($player)->post("/tournament/{$tournament->id}/join", ['payment_proof' => \Illuminate\Http\UploadedFile::fake()->image('pago.jpg')])->assertRedirect();
         }
 
         // Three Swiss rounds: after each, report every match by declaring entry_one the winner

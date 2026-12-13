@@ -53,7 +53,7 @@ class TournamentJoinTest extends TestCase
         $user = User::factory()->create();
         $deck = $this->tournamentDeckWithACombo($user);
 
-        $this->actingAs($user)->post("/tournament/{$tournament->id}/join")->assertRedirect();
+        $this->actingAs($user)->post("/tournament/{$tournament->id}/join", ['payment_proof' => \Illuminate\Http\UploadedFile::fake()->image('pago.jpg')])->assertRedirect();
 
         $this->assertDatabaseHas('tournament_entries', [
             'tournament_id' => $tournament->id, 'user_id' => $user->id, 'deck_id' => $deck->id,
@@ -66,8 +66,8 @@ class TournamentJoinTest extends TestCase
         $user = User::factory()->create();
         $this->tournamentDeckWithACombo($user);
 
-        $this->actingAs($user)->post("/tournament/{$tournament->id}/join");
-        $this->actingAs($user)->post("/tournament/{$tournament->id}/join")->assertStatus(422);
+        $this->actingAs($user)->post("/tournament/{$tournament->id}/join", ['payment_proof' => \Illuminate\Http\UploadedFile::fake()->image('pago.jpg')]);
+        $this->actingAs($user)->post("/tournament/{$tournament->id}/join", ['payment_proof' => \Illuminate\Http\UploadedFile::fake()->image('pago.jpg')])->assertStatus(422);
 
         $this->assertDatabaseCount('tournament_entries', 1);
     }

@@ -7,6 +7,7 @@ import Bracket from '../../Components/Bracket.vue';
 import ConfirmDialog from '../../Components/ConfirmDialog.vue';
 import ReportExport from '../../Components/ReportExport.vue';
 import TournamentTabs from '../../Components/TournamentTabs.vue';
+import { shrinkImage } from '../../lib/shrinkImage';
 
 const props = defineProps({
     tournament: { type: Object, default: null },
@@ -40,6 +41,7 @@ const isAdmin = computed(() => !!page.props.auth?.user?.is_admin);
 const myNickname = computed(() => page.props.auth?.user?.nickname ?? 'Tú');
 const myAvatar = computed(() => page.props.auth?.user?.avatar_url ?? null);
 const isRegistered = computed(() => props.my_entry_id !== null);
+const myEntryHasProof = computed(() => !!props.entries.find((entry) => entry.id === props.my_entry_id)?.has_payment_proof);
 const showCreateForm = ref(false);
 // Al terminar el oficial, el admin arranca el siguiente desde la cabecera.
 const canCreateNext = computed(() => props.tournament?.status === 'completed' && isAdmin.value && props.can_create_tournament);
@@ -130,16 +132,66 @@ function removeEntry(entry) {
     });
 }
 
-function join() {
-    const deck = props.tournament_deck;
-    const label = deck ? `"${deck.name}" (${deck.combos_count} combo(s))` : 'tu deck de torneo';
+// Sin pasarela de pago: en los oficiales se paga por transferencia y la foto del comprobante es la prueba.
+const joinOpen = ref(false);
+const joinForm = useForm({ payment_proof: null });
+const proofPreview = ref(null);
+const preparingProof = ref(false);
+const cameraInput = ref(null);
+const fileInput = ref(null);
+const replaceInput = ref(null);
+const proofRequired = computed(() => props.tournament?.type === 'official');
+const canSubmitJoin = computed(() => !joinForm.processing && !preparingProof.value && (!proofRequired.value || !!joinForm.payment_proof));
 
-    openConfirm({
-        title: 'Confirma tu deck',
-        message: `¿Confirmas que vas a jugar con ${label}? Si no es el correcto, cancela y corrígelo en "Mis decks".`,
-        confirmLabel: 'Sí, unirme',
-        action: () => router.post(`/tournament/${props.tournament.id}/join`),
+function join() {
+    joinOpen.value = true;
+}
+
+function setPreview(file) {
+    if (proofPreview.value) URL.revokeObjectURL?.(proofPreview.value);
+    proofPreview.value = file && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : null;
+}
+
+async function readPhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return null;
+    preparingProof.value = true;
+    try {
+        return await shrinkImage(file);
+    } finally {
+        preparingProof.value = false;
+    }
+}
+
+async function pickProof(event) {
+    const photo = await readPhoto(event);
+    if (!photo) return;
+    joinForm.payment_proof = photo;
+    joinForm.clearErrors('payment_proof');
+    setPreview(photo);
+}
+
+function closeJoin() {
+    joinOpen.value = false;
+    joinForm.reset();
+    joinForm.clearErrors();
+    setPreview(null);
+}
+
+function submitJoin() {
+    if (!canSubmitJoin.value) return;
+    joinForm.post(`/tournament/${props.tournament.id}/join`, {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: closeJoin,
     });
+}
+
+async function replaceProof(event) {
+    const photo = await readPhoto(event);
+    if (!photo) return;
+    router.post(`/tournament/${props.tournament.id}/payment-proof`, { payment_proof: photo }, { forceFormData: true, preserveScroll: true });
 }
 
 function leave() {
@@ -321,10 +373,22 @@ function isMyMatch(match) {
                 <div
                     v-for="entry in entries"
                     :key="entry.id"
+                    data-test="entry"
                     class="flex items-center gap-3 border border-bx-line bg-bx-ink px-3 py-2.5 transition hover:border-bx-rail/50"
                 >
                     <Avatar :nickname="entry.nickname" :url="entry.avatar_url" size="h-8 w-8" />
-                    <span class="min-w-0 flex-1 truncate text-sm font-medium text-zinc-200">{{ entry.nickname }}</span>
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-medium text-zinc-200">{{ entry.nickname }}</p>
+                        <a
+                            v-if="entry.payment_proof_url"
+                            :href="entry.payment_proof_url"
+                            target="_blank"
+                            rel="noopener"
+                            class="text-[13px] font-semibold text-bx-rail hover:underline"
+                        >Ver comprobante</a>
+                        <p v-else-if="entry.has_payment_proof" class="text-[13px] text-zinc-400">Comprobante enviado</p>
+                        <p v-else-if="!isTeams && proofRequired" class="text-[13px] text-bx-orange">Sin comprobante</p>
+                    </div>
                     <button
                         v-if="can_manage"
                         type="button"
@@ -354,8 +418,16 @@ function isMyMatch(match) {
                 <p v-if="!isRegistered && !has_tournament_deck" class="mt-2 text-sm text-zinc-400">
                     Necesitas <Link href="/decks" class="text-bx-rail hover:underline">un deck de torneo con al menos un combo</Link> antes de unirte.
                 </p>
-                <div v-else-if="isRegistered" class="flex items-center gap-3">
+                <div v-else-if="isRegistered" class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <p class="text-sm text-bx-rail">Ya estás inscrito.</p>
+                    <button
+                        type="button"
+                        class="min-h-11 text-sm font-semibold text-zinc-300 underline transition hover:text-bx-rail"
+                        @click="replaceInput.click()"
+                    >
+                        {{ myEntryHasProof ? 'Cambiar comprobante' : 'Subir comprobante' }}
+                    </button>
+                    <input ref="replaceInput" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" @change="replaceProof" />
                     <button
                         type="button"
                         class="text-sm font-semibold text-zinc-400 underline transition hover:text-bx-danger"
@@ -672,6 +744,62 @@ function isMyMatch(match) {
                         <button type="submit" :disabled="createForm.processing" class="bx-btn">Crear torneo</button>
                     </div>
                 </form>
+        </div>
+    </div>
+
+    <div
+        v-if="joinOpen"
+        data-test="join-backdrop"
+        class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4"
+        @click.self="closeJoin"
+    >
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="join-title"
+            class="w-full max-w-md border border-bx-line bg-bx-panel p-6"
+            @keydown.esc="closeJoin"
+        >
+            <h2 id="join-title" class="bx-heading mb-3 text-2xl">Unirme al torneo</h2>
+            <p class="text-sm text-zinc-300">
+                Vas a jugar con
+                <span class="font-semibold text-zinc-100">{{ tournament_deck ? `"${tournament_deck.name}" (${tournament_deck.combos_count} combo(s))` : 'tu deck de torneo' }}</span>.
+                Si no es el correcto, cancela y corrígelo en <Link href="/decks" class="text-bx-rail hover:underline">Mis decks</Link>.
+            </p>
+
+            <div class="mt-5 border-t border-bx-line pt-5">
+                <p class="font-bold text-zinc-100">
+                    Comprobante de pago
+                    <span class="text-sm font-normal text-zinc-400">({{ proofRequired ? 'obligatorio' : 'opcional' }})</span>
+                </p>
+                <p class="mt-1 text-sm text-zinc-400">Toma una foto del comprobante o sube la captura de tu transferencia. Solo la ven los organizadores y tú.</p>
+
+                <img
+                    v-if="proofPreview"
+                    :src="proofPreview"
+                    alt="Vista previa del comprobante"
+                    class="mt-3 max-h-56 w-full border border-bx-line bg-bx-ink object-contain"
+                />
+                <p v-else-if="joinForm.payment_proof" class="mt-3 text-sm text-bx-rail">Foto lista.</p>
+
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" class="bx-btn-ghost" :disabled="preparingProof" @click="cameraInput.click()">
+                        {{ joinForm.payment_proof ? 'Tomar otra foto' : 'Tomar foto' }}
+                    </button>
+                    <button type="button" class="bx-btn-ghost" :disabled="preparingProof" @click="fileInput.click()">Elegir imagen</button>
+                    <input id="proof-camera" ref="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" @change="pickProof" />
+                    <input id="proof-file" ref="fileInput" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" @change="pickProof" />
+                </div>
+                <p v-if="preparingProof" class="mt-2 text-sm text-zinc-400">Preparando la foto…</p>
+                <p v-if="joinForm.errors.payment_proof" class="mt-2 text-sm text-bx-danger">{{ joinForm.errors.payment_proof }}</p>
+            </div>
+
+            <div class="mt-6 flex flex-wrap justify-end gap-2">
+                <button type="button" class="bx-btn-ghost" @click="closeJoin">Cancelar</button>
+                <button type="button" class="bx-btn" :disabled="!canSubmitJoin" @click="submitJoin">
+                    {{ joinForm.processing ? 'Uniéndote…' : 'Sí, unirme' }}
+                </button>
+            </div>
         </div>
     </div>
 

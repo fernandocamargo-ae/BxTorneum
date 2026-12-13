@@ -102,7 +102,7 @@ class TournamentManagementAuthTest extends TestCase
         $user = $this->amateur();
         $this->tournamentDeck($user);
 
-        $this->actingAs($user)->post("/tournament/{$tournament->id}/join")->assertRedirect();
+        $this->actingAs($user)->post("/tournament/{$tournament->id}/join", ['payment_proof' => \Illuminate\Http\UploadedFile::fake()->image('pago.jpg')])->assertRedirect();
         $this->assertDatabaseHas('tournament_entries', ['tournament_id' => $tournament->id, 'user_id' => $user->id]);
 
         $this->actingAs($user)->delete("/tournament/{$tournament->id}/leave")->assertRedirect();

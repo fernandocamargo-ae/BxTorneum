@@ -69,7 +69,7 @@ class TournamentEntryRemovalTest extends TestCase
 
         $this->actingAs($admin)->delete("/tournament/{$tournament->id}/entries/{$entry->id}");
 
-        $this->actingAs($player)->post("/tournament/{$tournament->id}/join")->assertRedirect();
+        $this->actingAs($player)->post("/tournament/{$tournament->id}/join", ['payment_proof' => \Illuminate\Http\UploadedFile::fake()->image('pago.jpg')])->assertRedirect();
 
         $this->assertDatabaseHas('tournament_entries', ['tournament_id' => $tournament->id, 'user_id' => $player->id]);
     }

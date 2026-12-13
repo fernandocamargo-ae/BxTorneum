@@ -11,6 +11,7 @@ use App\Support\TournamentRoundFactory;
 use App\Support\TournamentStandings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class TournamentController extends Controller
@@ -79,7 +80,7 @@ class TournamentController extends Controller
 
         $nickname = $entry->user?->nickname ?? $entry->team?->name ?? '?';
         $reason = trim((string) $request->input('reason', ''));
-        $entry->delete();
+        $entry->deleteWithPaymentProof();
 
         $message = $reason !== ''
             ? "Se quitó a \"{$nickname}\" del torneo. Motivo: {$reason}"
@@ -102,13 +103,55 @@ class TournamentController extends Controller
         $deck = $this->eligibleTournamentDeck();
         abort_unless($deck, 422, 'Marca un deck de torneo con al menos un combo antes de unirte.');
 
-        TournamentEntry::create([
+        // No payment gateway: official tournaments are paid by transfer, so the receipt photo is the proof.
+        $photo = $this->validatedPaymentProof($request, required: $tournament->isOfficial());
+
+        $entry = TournamentEntry::create([
             'tournament_id' => $tournament->id,
             'user_id' => auth()->id(),
             'deck_id' => $deck->id,
         ]);
+        if ($photo) {
+            $entry->storePaymentProof($photo);
+        }
 
         return back()->with('success', 'Te uniste al torneo.');
+    }
+
+    public function replacePaymentProof(Request $request, Tournament $tournament): RedirectResponse
+    {
+        abort_unless($tournament->status === 'registration', 422, 'Las inscripciones ya cerraron.');
+        $entry = TournamentEntry::where('tournament_id', $tournament->id)->where('user_id', auth()->id())->first();
+        abort_unless($entry, 422, 'No estás inscrito en este torneo.');
+
+        $entry->storePaymentProof($this->validatedPaymentProof($request, required: true));
+
+        return back()->with('success', 'Comprobante actualizado.');
+    }
+
+    public function paymentProof(Tournament $tournament, TournamentEntry $entry)
+    {
+        abort_unless($entry->tournament_id === $tournament->id && $entry->payment_proof_path, 404);
+        abort_unless($entry->paymentProofVisibleTo(auth()->user()), 403);
+
+        return Storage::disk('local')->response($entry->payment_proof_path, null, [
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    private function validatedPaymentProof(Request $request, bool $required): ?\Illuminate\Http\UploadedFile
+    {
+        $request->validate([
+            'payment_proof' => [$required ? 'required' : 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'payment_proof.required' => 'Sube la foto de tu comprobante de pago.',
+            'payment_proof.uploaded' => 'La foto pesa demasiado. Intenta con otra o con una captura de pantalla.',
+            'payment_proof.image' => 'El comprobante debe ser una foto (JPG, PNG o WebP).',
+            'payment_proof.mimes' => 'El comprobante debe ser una foto (JPG, PNG o WebP).',
+            'payment_proof.max' => 'La foto pesa más de 2 MB. Intenta con otra o con una captura de pantalla.',
+        ]);
+
+        return $request->file('payment_proof');
     }
 
     public function leave(Tournament $tournament): RedirectResponse
@@ -119,7 +162,7 @@ class TournamentController extends Controller
         $entry = TournamentEntry::where('tournament_id', $tournament->id)->where('user_id', auth()->id())->first();
         abort_unless($entry, 422, 'No estás inscrito en este torneo.');
 
-        $entry->delete();
+        $entry->deleteWithPaymentProof();
 
         return back()->with('success', 'Saliste del torneo. Puedes volver a unirte cuando quieras.');
     }
@@ -222,6 +265,8 @@ class TournamentController extends Controller
             'my_entry_id' => $myEntry?->id,
             'entries' => $entries->map(fn ($entry) => [
                 'id' => $entry->id,
+                'has_payment_proof' => $entry->payment_proof_path !== null,
+                'payment_proof_url' => $entry->setRelation('tournament', $tournament)->paymentProofUrl(auth()->user()),
                 'nickname' => $entry->user->nickname,
                 'avatar_url' => $entry->user->avatar_url,
             ])->values(),
@@ -415,12 +460,16 @@ class TournamentController extends Controller
     {
         $nicknames = $entries->pluck('user.nickname', 'id');
         $avatars = $entries->pluck('user.avatar_url', 'id');
+        $proofUrls = $entries->mapWithKeys(fn ($entry) => [
+            $entry->id => $entry->setRelation('tournament', $tournament)->paymentProofUrl(auth()->user()),
+        ]);
 
         return collect(TournamentStandings::forTournament($tournament))
             ->map(fn ($row) => [
                 ...$row,
                 'nickname' => $nicknames[$row['entry_id']] ?? '?',
                 'avatar_url' => $avatars[$row['entry_id']] ?? null,
+                'payment_proof_url' => $proofUrls[$row['entry_id']] ?? null,
             ])
             ->values()
             ->all();

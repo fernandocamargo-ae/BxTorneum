@@ -50,7 +50,7 @@ class TournamentLeaveTest extends TestCase
         $player = $this->joinedPlayer($tournament);
 
         $this->actingAs($player)->delete("/tournament/{$tournament->id}/leave");
-        $this->actingAs($player)->post("/tournament/{$tournament->id}/join")->assertRedirect();
+        $this->actingAs($player)->post("/tournament/{$tournament->id}/join", ['payment_proof' => \Illuminate\Http\UploadedFile::fake()->image('pago.jpg')])->assertRedirect();
 
         $this->assertDatabaseHas('tournament_entries', ['tournament_id' => $tournament->id, 'user_id' => $player->id]);
     }

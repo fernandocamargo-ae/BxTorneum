@@ -66,6 +66,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/tournament/{tournament}/join', [TournamentController::class, 'join'])->name('tournament.join');
     Route::delete('/tournament/{tournament}/leave', [TournamentController::class, 'leave'])->name('tournament.leave');
     Route::delete('/tournament/{tournament}/entries/{entry}', [TournamentController::class, 'removeEntry'])->name('tournament.entries.destroy');
+    Route::get('/tournament/{tournament}/entries/{entry}/payment-proof', [TournamentController::class, 'paymentProof'])->name('tournament.entries.payment-proof');
+    Route::post('/tournament/{tournament}/payment-proof', [TournamentController::class, 'replacePaymentProof'])->name('tournament.payment-proof.update');
     Route::post('/tournament/{tournament}/rounds', [TournamentRoundController::class, 'store'])->name('tournament.rounds.store');
     Route::post('/tournament/{tournament}/cut', [TournamentController::class, 'cut'])->name('tournament.cut');
     Route::post('/tournament/{tournament}/report/pdf', [TournamentReportController::class, 'download'])->middleware('throttle:5,1')->name('tournament.report.pdf');

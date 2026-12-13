@@ -1,14 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import Show from '../Tournament/Show.vue';
 
-vi.mock('@inertiajs/vue3', () => ({
-    Link: { props: ['href'], template: '<a :href="href"><slot/></a>' },
-    Head: { template: '<div><slot/></div>' },
-    router: { post: vi.fn(), patch: vi.fn(), visit: vi.fn(), delete: vi.fn() },
-    useForm: (data) => ({ ...data, post: vi.fn(), patch: vi.fn(), clearErrors: vi.fn(), processing: false, errors: {} }),
-    usePage: vi.fn(() => ({ props: { auth: { user: { is_admin: false } } } })),
-}));
+vi.mock('@inertiajs/vue3', async () => {
+    const { reactive } = await import('vue');
+    return {
+        Link: { props: ['href'], template: '<a :href="href"><slot/></a>' },
+        Head: { template: '<div><slot/></div>' },
+        router: { post: vi.fn(), patch: vi.fn(), visit: vi.fn(), delete: vi.fn() },
+        useForm: vi.fn((data) => reactive({ ...data, post: vi.fn(), patch: vi.fn(), clearErrors: vi.fn(), reset: vi.fn(), processing: false, errors: {} })),
+        usePage: vi.fn(() => ({ props: { auth: { user: { is_admin: false } } } })),
+    };
+});
+// La foto se usa tal cual en las pruebas; reducirla se prueba aparte.
+vi.mock('../../lib/shrinkImage', () => ({ shrinkImage: vi.fn(async (file) => file) }));
 
 describe('Tournament/Show', () => {
     it('shows the empty state when there is no tournament', () => {
@@ -16,58 +21,89 @@ describe('Tournament/Show', () => {
         expect(wrapper.text()).toContain('No hay torneo activo');
     });
 
-    it('lets a player without an entry join when they have a tournament deck, after confirming which deck in the dialog', async () => {
-        const { router } = await import('@inertiajs/vue3');
+    const registrationProps = (tournament = {}, extra = {}) => ({
+        tournament: { id: 1, name: 'Copa X', type: 'official', status: 'registration', swiss_rounds: 3, cut_size: 4, current_round: 0, champion_nickname: null, ...tournament },
+        has_tournament_deck: true,
+        tournament_deck: { id: 9, name: 'Ofensivo', combos_count: 3 },
+        my_entry_id: null,
+        entries: [],
+        standings: [],
+        current_round_matches: [],
+        ...extra,
+    });
+    const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
+    const joinForm = async () => {
+        const { useForm } = await import('@inertiajs/vue3');
+        return useForm.mock.results.map((r) => r.value).findLast((form) => 'payment_proof' in form);
+    };
+    async function choosePhoto(wrapper, inputId) {
+        const input = wrapper.find(`#${inputId}`);
+        const file = new File(['x'], 'pago.jpg', { type: 'image/jpeg' });
+        Object.defineProperty(input.element, 'files', { value: [file], configurable: true });
+        await input.trigger('change');
+        await flushPromises();
+        return file;
+    }
 
-        const wrapper = mount(Show, {
-            props: {
-                tournament: { id: 1, name: 'Copa X', status: 'registration', swiss_rounds: 3, cut_size: 4, current_round: 0, champion_nickname: null },
-                has_tournament_deck: true,
-                tournament_deck: { id: 9, name: 'Ofensivo', combos_count: 3 },
-                my_entry_id: null,
-                entries: [],
-                standings: [],
-                current_round_matches: [],
-            },
-        });
+    it('asks for the payment proof when joining an official tournament', async () => {
+        const wrapper = mount(Show, { props: registrationProps() });
 
-        expect(wrapper.text()).toContain('Ofensivo');
+        await button(wrapper, 'Unirme').trigger('click');
+        const dialog = wrapper.find('[role="dialog"]');
+        expect(dialog.text()).toContain('Ofensivo');
+        expect(dialog.text()).toContain('Comprobante de pago');
+        expect(dialog.text()).toContain('obligatorio');
+        expect(wrapper.find('#proof-camera').attributes('capture')).toBe('environment');
+        expect(wrapper.find('#proof-file').attributes('capture')).toBeUndefined();
+        expect(button(wrapper, 'Sí, unirme').attributes('disabled')).toBeDefined();
 
-        const joinButton = wrapper.findAll('button').find((b) => b.text() === 'Unirme');
-        await joinButton.trigger('click');
+        const file = await choosePhoto(wrapper, 'proof-camera');
+        expect(button(wrapper, 'Sí, unirme').attributes('disabled')).toBeUndefined();
 
-        expect(wrapper.text()).toContain('Ofensivo');
-        expect(router.post).not.toHaveBeenCalled();
-
-        const confirmButton = wrapper.findAll('button').find((b) => b.text() === 'Sí, unirme');
-        await confirmButton.trigger('click');
-
-        expect(router.post).toHaveBeenCalledWith('/tournament/1/join');
+        await button(wrapper, 'Sí, unirme').trigger('click');
+        const form = await joinForm();
+        expect(form.payment_proof).toBe(file);
+        expect(form.post).toHaveBeenCalledWith('/tournament/1/join', expect.objectContaining({ forceFormData: true }));
     });
 
-    it('does not join when the deck confirmation dialog is cancelled', async () => {
-        const { router } = await import('@inertiajs/vue3');
-        router.post.mockClear();
+    it('does not join when the dialog is cancelled', async () => {
+        const wrapper = mount(Show, { props: registrationProps() });
 
+        await button(wrapper, 'Unirme').trigger('click');
+        await choosePhoto(wrapper, 'proof-file');
+        await button(wrapper, 'Cancelar').trigger('click');
+
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+        expect((await joinForm()).post).not.toHaveBeenCalled();
+    });
+
+    it('lets a player join a clandestine tournament without the photo', async () => {
+        const wrapper = mount(Show, { props: registrationProps({ type: 'clandestine' }) });
+
+        await button(wrapper, 'Unirme').trigger('click');
+        expect(wrapper.find('[role="dialog"]').text()).toContain('opcional');
+        await button(wrapper, 'Sí, unirme').trigger('click');
+
+        expect((await joinForm()).post).toHaveBeenCalledWith('/tournament/1/join', expect.anything());
+    });
+
+    it('shows in the list who sent the proof, with a link only when it may be opened', () => {
         const wrapper = mount(Show, {
-            props: {
-                tournament: { id: 1, name: 'Copa X', status: 'registration', swiss_rounds: 3, cut_size: 4, current_round: 0, champion_nickname: null },
-                has_tournament_deck: true,
-                tournament_deck: { id: 9, name: 'Ofensivo', combos_count: 3 },
-                my_entry_id: null,
-                entries: [],
-                standings: [],
-                current_round_matches: [],
-            },
+            props: registrationProps({}, {
+                entries: [
+                    { id: 1, nickname: 'Pipo', has_payment_proof: true, payment_proof_url: '/tournament/1/entries/1/payment-proof' },
+                    { id: 2, nickname: 'Lalo', has_payment_proof: true, payment_proof_url: null },
+                    { id: 3, nickname: 'Memo', has_payment_proof: false, payment_proof_url: null },
+                ],
+            }),
         });
 
-        const joinButton = wrapper.findAll('button').find((b) => b.text() === 'Unirme');
-        await joinButton.trigger('click');
-
-        const cancelButton = wrapper.findAll('button').find((b) => b.text() === 'Cancelar');
-        await cancelButton.trigger('click');
-
-        expect(router.post).not.toHaveBeenCalled();
+        const cards = wrapper.findAll('[data-test="entry"]');
+        expect(cards[0].find('a').attributes('href')).toBe('/tournament/1/entries/1/payment-proof');
+        expect(cards[0].text()).toContain('Ver comprobante');
+        expect(cards[1].find('a').exists()).toBe(false);
+        expect(cards[1].text()).toContain('Comprobante enviado');
+        expect(cards[2].text()).toContain('Sin comprobante');
     });
 
     it('disables the join button without a tournament deck', () => {
