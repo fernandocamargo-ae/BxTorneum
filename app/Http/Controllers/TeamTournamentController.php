@@ -96,8 +96,10 @@ class TeamTournamentController extends Controller
     public function show(?Tournament $tournament = null)
     {
         // No id → the active team official, else the last completed team official.
-        // A bound {tournament} from the URL must be a team tournament; this route never exposes individual ones.
-        abort_if($tournament && ! $tournament->isTeams(), 404);
+        // An individual tournament opened here has its own page.
+        if ($tournament && ! $tournament->isTeams()) {
+            return redirect()->route('tournament.view', $tournament);
+        }
 
         $tournament ??= Tournament::where('type', 'official')->where('format', 'teams')->where('status', '!=', 'completed')->latest()->first()
             ?? Tournament::where('type', 'official')->where('format', 'teams')->where('status', 'completed')->latest()->first();

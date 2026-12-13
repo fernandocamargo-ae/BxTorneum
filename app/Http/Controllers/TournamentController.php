@@ -166,6 +166,11 @@ class TournamentController extends Controller
 
     public function show(?Tournament $tournament = null)
     {
+        // A team tournament opened here has its own page.
+        if ($tournament?->isTeams()) {
+            return redirect()->route('team-tournament.view', $tournament);
+        }
+
         // No id → the "Oficial" tab: the active official, else the last completed official.
         $tournament ??= Tournament::where('type', 'official')->where('format', 'individual')->where('status', '!=', 'completed')->latest()->first()
             ?? Tournament::where('type', 'official')->where('format', 'individual')->where('status', 'completed')->latest()->first();

@@ -70,12 +70,22 @@ class TeamTournamentFormatGuardTest extends TestCase
         $this->assertDatabaseMissing('tournament_entries', ['team_id' => $team->id]);
     }
 
-    public function test_the_team_show_route_rejects_an_individual_tournament(): void
+    public function test_the_team_show_route_sends_an_individual_tournament_to_its_own_page(): void
     {
         $individual = $this->tournament('individual');
 
         $this->actingAs(User::factory()->create(['is_admin' => true]))
             ->get("/torneo-equipos/{$individual->id}")
-            ->assertStatus(404);
+            ->assertRedirect("/tournament/{$individual->id}");
+    }
+
+    public function test_the_individual_show_route_sends_a_team_tournament_to_its_own_page(): void
+    {
+        $teams = $this->tournament('teams');
+        $teams->entries()->create(['team_id' => $this->completeTeam('Fénix')->id]);
+
+        $this->actingAs(User::factory()->create())
+            ->get("/tournament/{$teams->id}")
+            ->assertRedirect("/torneo-equipos/{$teams->id}");
     }
 }
