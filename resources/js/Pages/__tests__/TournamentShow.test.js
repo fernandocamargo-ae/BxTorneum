@@ -6,7 +6,7 @@ vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot/></a>' },
     Head: { template: '<div><slot/></div>' },
     router: { post: vi.fn(), patch: vi.fn(), visit: vi.fn(), delete: vi.fn() },
-    useForm: (data) => ({ ...data, post: vi.fn(), patch: vi.fn(), processing: false, errors: {} }),
+    useForm: (data) => ({ ...data, post: vi.fn(), patch: vi.fn(), clearErrors: vi.fn(), processing: false, errors: {} }),
     usePage: vi.fn(() => ({ props: { auth: { user: { is_admin: false } } } })),
 }));
 
@@ -313,7 +313,7 @@ describe('Tournament/Show', () => {
         expect(wrapper.findAll('form').length).toBe(1);
     });
 
-    it('puts the creation button and its form at the top, above the champion', async () => {
+    it('opens the creation form in a modal from a button at the top', async () => {
         const { usePage } = await import('@inertiajs/vue3');
         usePage.mockReturnValueOnce({ props: { auth: { user: { is_admin: true } } } });
 
@@ -331,9 +331,27 @@ describe('Tournament/Show', () => {
 
         const text = () => wrapper.text();
         expect(text().indexOf('+ Crear un nuevo torneo')).toBeLessThan(text().indexOf('Ganador'));
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
 
-        await wrapper.findAll('button').find((b) => b.text() === '+ Crear un nuevo torneo').trigger('click');
-        expect(text().indexOf('Rondas suizas')).toBeLessThan(text().indexOf('Ganador'));
+        const open = () => wrapper.findAll('button').find((b) => b.text() === '+ Crear un nuevo torneo').trigger('click');
+        const dialog = () => wrapper.find('[role="dialog"]');
+
+        // Opens in a modal, and closes with Cancelar, with Escape and by clicking outside.
+        await open();
+        expect(dialog().attributes('aria-modal')).toBe('true');
+        expect(dialog().find('form').exists()).toBe(true);
+        expect(dialog().text()).toContain('Rondas suizas');
+
+        await dialog().findAll('button').find((b) => b.text() === 'Cancelar').trigger('click');
+        expect(dialog().exists()).toBe(false);
+
+        await open();
+        await dialog().trigger('keydown', { key: 'Escape' });
+        expect(dialog().exists()).toBe(false);
+
+        await open();
+        await wrapper.find('[data-test="create-backdrop"]').trigger('click');
+        expect(dialog().exists()).toBe(false);
     });
 
     it('hides the creation toggle when can_create_tournament is false even for an admin', async () => {

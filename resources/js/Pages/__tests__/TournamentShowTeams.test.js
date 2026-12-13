@@ -6,7 +6,7 @@ vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot/></a>' },
     Head: { template: '<div><slot/></div>' },
     router: { post: vi.fn(), patch: vi.fn(), visit: vi.fn(), delete: vi.fn() },
-    useForm: (data) => ({ ...data, post: vi.fn(), patch: vi.fn(), processing: false, errors: {} }),
+    useForm: (data) => ({ ...data, post: vi.fn(), patch: vi.fn(), clearErrors: vi.fn(), processing: false, errors: {} }),
     usePage: vi.fn(() => ({ props: { auth: { user: { is_admin: true } } } })),
 }));
 
