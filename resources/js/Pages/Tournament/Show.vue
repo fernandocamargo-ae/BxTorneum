@@ -680,6 +680,14 @@ function isMyMatch(match) {
                                     <span v-if="row.entry_id === my_entry_id" class="ml-1 text-sm font-normal text-bx-rail">(tú)</span>
                                 </span>
                                 <span v-if="row.stage" class="bx-tag shrink-0" :class="row.stage === 'Campeón' ? '' : 'bx-tag-muted'">{{ row.stage }}</span>
+                                <a
+                                    v-if="row.payment_proof_url"
+                                    :href="row.payment_proof_url"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="shrink-0 text-[13px] font-semibold text-bx-rail hover:underline"
+                                >Ver comprobante</a>
+                                <span v-else-if="can_manage && !isTeams && proofRequired && !row.has_payment_proof" class="shrink-0 text-[13px] text-bx-orange">Sin comprobante</span>
                             </div>
                         </td>
                         <td class="py-2 text-right font-bold text-zinc-100">{{ row.wins }}</td>

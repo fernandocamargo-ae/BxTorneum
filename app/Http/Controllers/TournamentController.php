@@ -470,6 +470,7 @@ class TournamentController extends Controller
                 'nickname' => $nicknames[$row['entry_id']] ?? '?',
                 'avatar_url' => $avatars[$row['entry_id']] ?? null,
                 'payment_proof_url' => $proofUrls[$row['entry_id']] ?? null,
+                'has_payment_proof' => $entries->firstWhere('id', $row['entry_id'])?->payment_proof_path !== null,
             ])
             ->values()
             ->all();

@@ -121,7 +121,7 @@ class TournamentPaymentProofTest extends TestCase
         $url = "/tournament/{$tournament->id}/entries/{$entry->id}/payment-proof";
 
         $this->actingAs(User::factory()->create(['is_admin' => true]))->get('/tournament')
-            ->assertInertia(fn ($page) => $page->where('standings.0.payment_proof_url', $url));
+            ->assertInertia(fn ($page) => $page->where('standings.0.payment_proof_url', $url)->where('standings.0.has_payment_proof', true));
         $this->actingAs($this->player('Otro'))->get('/tournament')
             ->assertInertia(fn ($page) => $page->where('standings.0.payment_proof_url', null));
     }

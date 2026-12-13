@@ -106,6 +106,25 @@ describe('Tournament/Show', () => {
         expect(cards[2].text()).toContain('Sin comprobante');
     });
 
+    it('links the proof in the standings once the tournament started, and flags missing ones to admins', async () => {
+        const { usePage } = await import('@inertiajs/vue3');
+        const standings = [
+            { entry_id: 1, nickname: 'Pipo', wins: 1, has_payment_proof: true, payment_proof_url: '/tournament/1/entries/1/payment-proof' },
+            { entry_id: 2, nickname: 'Memo', wins: 0, has_payment_proof: false, payment_proof_url: null },
+        ];
+        const props = registrationProps({ status: 'swiss', current_round: 1 }, { standings });
+        const rows = (wrapper) => wrapper.findAll('tbody tr');
+
+        usePage.mockReturnValueOnce({ props: { auth: { user: { is_admin: true } } } });
+        const admin = mount(Show, { props: { ...props, can_manage: true } });
+        expect(rows(admin)[0].find('a[href="/tournament/1/entries/1/payment-proof"]').text()).toBe('Ver comprobante');
+        expect(rows(admin)[1].text()).toContain('Sin comprobante');
+
+        const player = mount(Show, { props: { ...props, standings: [{ ...standings[0], payment_proof_url: null }, standings[1]] } });
+        expect(rows(player)[0].find('a').exists()).toBe(false);
+        expect(player.text()).not.toContain('Sin comprobante');
+    });
+
     it('disables the join button without a tournament deck', () => {
         const wrapper = mount(Show, {
             props: {
