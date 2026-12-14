@@ -51,6 +51,7 @@ class MonthlyChampionController extends Controller
                     'player_id' => $champion->user?->id,
                     'avatar_url' => $champion->user?->avatar_url,
                     'deck' => $champion->winningDeck(),
+                    'message' => $champion->message,
                     'year' => $year,
                     'month_index' => $monthIndex,
                 ];
@@ -79,6 +80,7 @@ class MonthlyChampionController extends Controller
             'title' => ['nullable', 'string', 'max:60'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'tournament_id' => ['nullable', 'integer', 'exists:tournaments,id'],
+            'message' => ['nullable', 'string', 'max:2000'],
         ]);
 
         MonthlyChampion::create([
@@ -86,6 +88,7 @@ class MonthlyChampionController extends Controller
             'title' => $data['title'] ?? null,
             'user_id' => $data['user_id'] ?? null,
             'tournament_id' => $data['tournament_id'] ?? null,
+            'message' => $data['message'] ?? null,
             'champion_nickname' => $data['champion_nickname'] ?? null,
             'image_path' => null,
         ]);

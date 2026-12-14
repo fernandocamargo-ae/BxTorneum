@@ -9,117 +9,89 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: vi.fn(() => ({ props: { auth: { user: null } } })),
 }));
 
+const champion = (id, month_name, champion_nickname, extra = {}) => ({
+    id, month: `${month_name} 2026`, month_name, champion_nickname, title: null, player_id: null, avatar_url: null, deck: null, message: null, ...extra,
+});
+const combo = (blade, ratchet = '9-60', bit = 'Free Ball') => ({ line: 'ux', parts: { blade, ratchet, bit } });
+const haydee = { champion_nickname: 'Haydee', player_id: 42, avatar_url: '/storage/avatars/haydee.jpg' };
+
+// El mes de diciembre real: dos títulos de Haydee, cada uno con su deck, y el mensaje de fin de año.
+const december = [
+    champion(11, 'Noviembre', 'Ricardo, ItsMrPanda y SteveFury', { deck: { name: 'Viejo', tournament_name: 'Viejo', combos: [combo('Dran Sword')] } }),
+    champion(12, 'Diciembre', 'Haydee', {
+        ...haydee,
+        title: 'Torneo de campeones',
+        message: 'Felicitamos a la campeona.\nFelices fiestas a todos.',
+        deck: { name: 'A', tournament_name: 'Campeon de campeones v2', combos: [combo('Golem Rock', '6-60', 'Wedge'), combo('Shark Scale', '1-70', 'Low Rush')] },
+    }),
+    champion(13, 'Diciembre', 'Haydee', {
+        ...haydee,
+        title: 'Torneo mensual',
+        deck: { name: 'B', tournament_name: 'domingo 13/12/2026', combos: [combo('Silver Wolf'), combo('Shark Scale', '1-70', 'Low Rush')] },
+    }),
+];
+
 describe('MonthlyChampions/Index', () => {
     it('shows the empty state when there are no champions yet', () => {
         const wrapper = mount(Index, { props: { groups: [] } });
         expect(wrapper.text()).toContain('Todavía no hay campeones mensuales publicados');
     });
 
-    it('lists months chronologically inside a year heading, as a table without images', async () => {
-        const { usePage } = await import('@inertiajs/vue3');
-        usePage.mockReturnValueOnce({ props: { auth: { user: null } } });
-
+    it('shows every month of the year as a tile, in calendar order, without the year in each one', () => {
         const wrapper = mount(Index, {
-            props: {
-                groups: [
-                    {
-                        year: 2026,
-                        champions: [
-                            { id: 2, month: 'Enero 2026', month_name: 'Enero', champion_nickname: 'Gustavo Santi' },
-                            { id: 10, month: 'Octubre 2026', month_name: 'Octubre', champion_nickname: 'ItsMrPanda' },
-                        ],
-                    },
-                ],
-            },
+            props: { groups: [{ year: 2026, champions: [champion(2, 'Enero', 'Gustavo Santi'), champion(10, 'Octubre', 'ItsMrPanda')] }] },
         });
 
-        const text = wrapper.text();
-        expect(wrapper.find('table').exists()).toBe(true);
-        expect(text).toContain('2026');
-        // Chronological: Enero appears before Octubre in the rendered rows.
-        const rows = wrapper.find('table').text();
-        expect(rows.indexOf('Enero')).toBeLessThan(rows.indexOf('Octubre'));
-        expect(text).toContain('Gustavo Santi');
-        expect(text).toContain('ItsMrPanda');
-        // Month cells drop the redundant year; the year is the heading.
-        expect(text).not.toContain('Enero 2026');
-        expect(wrapper.find('img').exists()).toBe(false);
-        expect(text).not.toContain('Agregar campeón del mes');
+        const tiles = wrapper.findAll('[data-test="month"]').map((tile) => tile.text());
+        expect(tiles).toHaveLength(2);
+        expect(tiles[0]).toContain('Enero');
+        expect(tiles[0]).toContain('Gustavo Santi');
+        expect(tiles[1]).toContain('Octubre');
+        expect(wrapper.text()).not.toContain('Enero 2026');
     });
 
-    it('features the most recent month of the most recent year, once', () => {
-        const champion = (id, month_name, champion_nickname) => ({ id, month: month_name, month_name, champion_nickname });
-        const wrapper = mount(Index, {
-            props: {
-                groups: [
-                    { year: 2027, champions: [champion(3, 'Enero', 'Ana'), champion(4, 'Febrero', 'Beto')] },
-                    { year: 2026, champions: [champion(1, 'Diciembre', 'Caro')] },
-                ],
-            },
-        });
-
-        expect(wrapper.findAll('canvas').length).toBe(1);
-        expect(wrapper.text().split('Beto').length - 1).toBe(2); // destacado + su fila
-        expect(wrapper.text().split('Caro').length - 1).toBe(1);
-    });
-
-    it('shows every title of a month with the linked player, and features them together', () => {
-        const haydee = { champion_nickname: 'Haydee', player_id: 42, avatar_url: '/storage/avatars/haydee.jpg' };
-        const wrapper = mount(Index, {
-            props: {
-                groups: [{
-                    year: 2026,
-                    champions: [
-                        { id: 11, month: 'Noviembre 2026', month_name: 'Noviembre', champion_nickname: 'Ricardo, ItsMrPanda y SteveFury', title: null, player_id: null, avatar_url: null },
-                        { id: 12, month: 'Diciembre 2026', month_name: 'Diciembre', title: 'Torneo de campeones', ...haydee },
-                        { id: 13, month: 'Diciembre 2026', month_name: 'Diciembre', title: 'Torneo mensual', ...haydee },
-                    ],
-                }],
-            },
-        });
-
-        const table = wrapper.find('table');
-        expect(table.text().split('Diciembre').length - 1).toBe(1); // el mes una sola vez
-        expect(table.text()).toContain('Torneo de campeones');
-        expect(table.text()).toContain('Torneo mensual');
-        expect(table.findAll('a[href="/players/42"]').length).toBe(2);
-        expect(table.findAll('img[src="/storage/avatars/haydee.jpg"]').length).toBe(2);
-        // Noviembre sigue como texto, sin foto ni enlace.
-        const november = table.findAll('tbody tr')[0];
-        expect(november.find('img').exists()).toBe(false);
-        expect(november.find('a').exists()).toBe(false);
+    it('features the latest month with its champion, photo and every title won', () => {
+        const wrapper = mount(Index, { props: { groups: [{ year: 2026, champions: december }] } });
 
         const featured = wrapper.find('[data-test="featured"]');
         expect(featured.text()).toContain('Diciembre');
         expect(featured.text().split('Haydee').length - 1).toBe(1);
         expect(featured.text()).toContain('Torneo de campeones');
+        expect(featured.text()).toContain('Campeon de campeones v2');
         expect(featured.text()).toContain('Torneo mensual');
         expect(featured.find('img[src="/storage/avatars/haydee.jpg"]').exists()).toBe(true);
+        expect(wrapper.findAll('canvas').length).toBe(1);
+
+        // En la cuadrícula diciembre es una sola tarjeta que cuenta sus dos títulos.
+        const tiles = wrapper.findAll('[data-test="month"]');
+        expect(tiles).toHaveLength(2);
+        expect(tiles[1].text()).toContain('2 títulos');
+        expect(tiles[1].text().split('Haydee').length - 1).toBe(1);
     });
 
-    it('shows under the featured champion the deck of each tournament won that month', () => {
-        const combo = (blade) => ({ line: 'ux', parts: { blade, ratchet: '9-60', bit: 'Free Ball' } });
-        const deck = (tournament_name, blades) => ({ name: 'Deck', tournament_name, combos: blades.map(combo) });
-        const wrapper = mount(Index, {
-            props: {
-                groups: [{
-                    year: 2026,
-                    champions: [
-                        { id: 11, month: 'Noviembre 2026', month_name: 'Noviembre', champion_nickname: 'Ricardo', deck: deck('Viejo', ['Dran Sword']) },
-                        { id: 12, month: 'Diciembre 2026', month_name: 'Diciembre', title: 'Torneo de campeones', champion_nickname: 'Haydee', deck: deck('Campeon de campeones v2', ['Golem Rock', 'Valor Bison', 'Shark Scale']) },
-                        { id: 13, month: 'Diciembre 2026', month_name: 'Diciembre', title: 'Torneo mensual', champion_nickname: 'Haydee', deck: deck('domingo 13/12/2026', ['Silver Wolf', 'Valor Bison', 'Shark Scale']) },
-                    ],
-                }],
-            },
-        });
+    it('shows the message of the month, keeping its line breaks', () => {
+        const wrapper = mount(Index, { props: { groups: [{ year: 2026, champions: december }] } });
+
+        const message = wrapper.find('[data-test="message"]');
+        expect(message.text()).toContain('Felicitamos a la campeona.');
+        expect(message.text()).toContain('Felices fiestas a todos.');
+        expect(message.classes()).toContain('whitespace-pre-line');
+    });
+
+    it('lays the winning decks side by side and marks the combos played in both', () => {
+        const wrapper = mount(Index, { props: { groups: [{ year: 2026, champions: december }] } });
 
         const decks = wrapper.findAll('[data-test="winning-deck"]');
-        expect(decks.length).toBe(2);
+        expect(decks).toHaveLength(2);
         expect(decks[0].text()).toContain('Torneo de campeones');
-        expect(decks[0].text()).toContain('Campeon de campeones v2');
         expect(decks[0].text()).toContain('Golem Rock');
-        expect(decks[1].text()).toContain('domingo 13/12/2026');
+        expect(decks[0].text()).toContain('6-60');
         expect(decks[1].text()).toContain('Silver Wolf');
+
+        const rows = decks[0].findAll('[data-test="combo"]');
+        expect(rows[0].text()).not.toContain('En los 2 torneos');
+        expect(rows[1].text()).toContain('Shark Scale');
+        expect(rows[1].text()).toContain('En los 2 torneos');
         // Solo los del mes destacado.
         expect(wrapper.text()).not.toContain('Dran Sword');
     });
@@ -128,26 +100,20 @@ describe('MonthlyChampions/Index', () => {
         const wrapper = mount(Index, {
             props: {
                 groups: [
-                    { year: 2027, champions: [{ id: 11, month: 'Enero 2027', month_name: 'Enero', champion_nickname: 'Nuevo' }] },
-                    { year: 2026, champions: [{ id: 2, month: 'Enero 2026', month_name: 'Enero', champion_nickname: 'Gustavo Santi' }] },
+                    { year: 2027, champions: [champion(21, 'Enero', 'Nuevo')] },
+                    { year: 2026, champions: [champion(2, 'Enero', 'Gustavo Santi')] },
                 ],
             },
         });
 
         const text = wrapper.text();
-        expect(wrapper.findAll('table').length).toBe(2);
         expect(text.indexOf('2027')).toBeLessThan(text.indexOf('2026'));
+        expect(wrapper.findAll('[data-test="featured"]')).toHaveLength(1);
+        expect(wrapper.findAll('[data-test="month"]')).toHaveLength(2);
     });
 
     it('never shows the add-champion option', () => {
-        const wrapper = mount(Index, {
-            props: {
-                groups: [
-                    { year: 2026, champions: [{ id: 2, month: 'Enero 2026', month_name: 'Enero', champion_nickname: 'Gustavo Santi' }] },
-                ],
-            },
-        });
-
+        const wrapper = mount(Index, { props: { groups: [{ year: 2026, champions: december }] } });
         expect(wrapper.text()).not.toContain('Agregar campeón del mes');
         expect(wrapper.find('form').exists()).toBe(false);
     });

@@ -105,6 +105,17 @@ class MonthlyChampionControllerTest extends TestCase
         );
     }
 
+    public function test_the_month_can_carry_a_message_for_everyone(): void
+    {
+        MonthlyChampion::create(['month' => 'Diciembre 2026', 'champion_nickname' => 'Haydee', 'message' => "Felicitamos a la campeona.\nFelices fiestas."]);
+        MonthlyChampion::create(['month' => 'Noviembre 2026', 'champion_nickname' => 'Ricardo']);
+
+        $this->get('/campeones-mensuales')->assertInertia(fn ($page) => $page
+            ->where('groups.0.champions.0.message', null)
+            ->where('groups.0.champions.1.message', "Felicitamos a la campeona.\nFelices fiestas.")
+        );
+    }
+
     public function test_guests_cannot_add_a_monthly_champion(): void
     {
         $this->post('/campeones-mensuales', ['month' => 'Septiembre 2026'])
