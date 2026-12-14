@@ -23,7 +23,7 @@ class MonthlyChampionController extends Controller
 
     public function index()
     {
-        $groups = MonthlyChampion::all()
+        $groups = MonthlyChampion::with('user:id,nickname,avatar_path')->orderBy('id')->get()
             ->map(function (MonthlyChampion $champion) {
                 $label = (string) $champion->month;
                 $normalized = Str::lower(Str::ascii($label));
@@ -46,7 +46,10 @@ class MonthlyChampionController extends Controller
                     'id' => $champion->id,
                     'month' => $label,
                     'month_name' => $monthName,
-                    'champion_nickname' => $champion->champion_nickname,
+                    'title' => $champion->title,
+                    'champion_nickname' => $champion->user?->nickname ?? $champion->champion_nickname,
+                    'player_id' => $champion->user?->id,
+                    'avatar_url' => $champion->user?->avatar_url,
                     'year' => $year,
                     'month_index' => $monthIndex,
                 ];
@@ -57,12 +60,7 @@ class MonthlyChampionController extends Controller
                 'champions' => $items
                     ->sortBy('month_index')
                     ->values()
-                    ->map(fn ($item) => [
-                        'id' => $item['id'],
-                        'month' => $item['month'],
-                        'month_name' => $item['month_name'],
-                        'champion_nickname' => $item['champion_nickname'],
-                    ])
+                    ->map(fn ($item) => collect($item)->except(['year', 'month_index'])->all())
                     ->all(),
             ])
             ->sortByDesc('year')
@@ -77,10 +75,14 @@ class MonthlyChampionController extends Controller
         $data = $request->validate([
             'month' => ['required', 'string', 'max:60'],
             'champion_nickname' => ['nullable', 'string', 'max:60'],
+            'title' => ['nullable', 'string', 'max:60'],
+            'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
 
         MonthlyChampion::create([
             'month' => $data['month'],
+            'title' => $data['title'] ?? null,
+            'user_id' => $data['user_id'] ?? null,
             'champion_nickname' => $data['champion_nickname'] ?? null,
             'image_path' => null,
         ]);

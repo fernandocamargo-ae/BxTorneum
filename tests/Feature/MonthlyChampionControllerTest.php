@@ -43,6 +43,36 @@ class MonthlyChampionControllerTest extends TestCase
         );
     }
 
+    public function test_a_champion_linked_to_a_player_shows_their_account_and_the_title(): void
+    {
+        $haydee = User::factory()->create(['nickname' => 'Haydee', 'avatar_path' => 'avatars/haydee.jpg']);
+        MonthlyChampion::create(['month' => 'Diciembre 2026', 'title' => 'Torneo de campeones', 'user_id' => $haydee->id, 'champion_nickname' => 'Haydée']);
+        MonthlyChampion::create(['month' => 'Diciembre 2026', 'title' => 'Torneo mensual', 'user_id' => $haydee->id, 'champion_nickname' => 'Haydée']);
+
+        $this->get('/campeones-mensuales')->assertInertia(fn ($page) => $page
+            ->has('groups.0.champions', 2)
+            ->where('groups.0.champions.0.title', 'Torneo de campeones')
+            ->where('groups.0.champions.1.title', 'Torneo mensual')
+            ->where('groups.0.champions.0.champion_nickname', 'Haydee')
+            ->where('groups.0.champions.0.player_id', $haydee->id)
+            ->where('groups.0.champions.0.avatar_url', $haydee->avatar_url)
+        );
+    }
+
+    public function test_the_typed_name_is_kept_when_the_linked_account_is_deleted(): void
+    {
+        $haydee = User::factory()->create(['nickname' => 'Haydee']);
+        MonthlyChampion::create(['month' => 'Diciembre 2026', 'user_id' => $haydee->id, 'champion_nickname' => 'Haydée']);
+        $haydee->delete();
+
+        $this->get('/campeones-mensuales')->assertInertia(fn ($page) => $page
+            ->where('groups.0.champions.0.champion_nickname', 'Haydée')
+            ->where('groups.0.champions.0.player_id', null)
+            ->where('groups.0.champions.0.avatar_url', null)
+            ->where('groups.0.champions.0.title', null)
+        );
+    }
+
     public function test_guests_cannot_add_a_monthly_champion(): void
     {
         $this->post('/campeones-mensuales', ['month' => 'Septiembre 2026'])
