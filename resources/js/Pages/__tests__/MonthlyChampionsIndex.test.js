@@ -97,6 +97,33 @@ describe('MonthlyChampions/Index', () => {
         expect(featured.find('img[src="/storage/avatars/haydee.jpg"]').exists()).toBe(true);
     });
 
+    it('shows under the featured champion the deck of each tournament won that month', () => {
+        const combo = (blade) => ({ line: 'ux', parts: { blade, ratchet: '9-60', bit: 'Free Ball' } });
+        const deck = (tournament_name, blades) => ({ name: 'Deck', tournament_name, combos: blades.map(combo) });
+        const wrapper = mount(Index, {
+            props: {
+                groups: [{
+                    year: 2026,
+                    champions: [
+                        { id: 11, month: 'Noviembre 2026', month_name: 'Noviembre', champion_nickname: 'Ricardo', deck: deck('Viejo', ['Dran Sword']) },
+                        { id: 12, month: 'Diciembre 2026', month_name: 'Diciembre', title: 'Torneo de campeones', champion_nickname: 'Haydee', deck: deck('Campeon de campeones v2', ['Golem Rock', 'Valor Bison', 'Shark Scale']) },
+                        { id: 13, month: 'Diciembre 2026', month_name: 'Diciembre', title: 'Torneo mensual', champion_nickname: 'Haydee', deck: deck('domingo 13/12/2026', ['Silver Wolf', 'Valor Bison', 'Shark Scale']) },
+                    ],
+                }],
+            },
+        });
+
+        const decks = wrapper.findAll('[data-test="winning-deck"]');
+        expect(decks.length).toBe(2);
+        expect(decks[0].text()).toContain('Torneo de campeones');
+        expect(decks[0].text()).toContain('Campeon de campeones v2');
+        expect(decks[0].text()).toContain('Golem Rock');
+        expect(decks[1].text()).toContain('domingo 13/12/2026');
+        expect(decks[1].text()).toContain('Silver Wolf');
+        // Solo los del mes destacado.
+        expect(wrapper.text()).not.toContain('Dran Sword');
+    });
+
     it('renders a separate section per year, most recent year first', () => {
         const wrapper = mount(Index, {
             props: {

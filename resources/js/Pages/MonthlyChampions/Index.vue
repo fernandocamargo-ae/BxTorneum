@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import Avatar from '../../Components/Avatar.vue';
 import BeyArena from '../../Components/BeyArena.vue';
+import ComboCard from '../../Components/ComboCard.vue';
 
 const props = defineProps({
     groups: { type: Array, default: () => [] },
@@ -14,6 +15,7 @@ const latest = computed(() => props.groups[0]?.champions.at(-1) ?? null);
 // Un mes puede tener varios títulos (mensual, torneo de campeones…): el destacado los junta.
 const latestTitles = computed(() => props.groups[0]?.champions.filter((champion) => champion.month === latest.value?.month) ?? []);
 const latestNames = computed(() => [...new Set(latestTitles.value.map((champion) => champion.champion_nickname))]);
+const latestDecks = computed(() => latestTitles.value.filter((champion) => champion.deck?.combos?.length));
 const latestAvatar = computed(() => (latestNames.value.length === 1 ? latestTitles.value.find((champion) => champion.avatar_url)?.avatar_url : null));
 
 // En la tabla el mes se escribe solo en su primera fila.
@@ -93,6 +95,20 @@ const isFirstOfMonth = (champions, index) => index === 0 || champions[index - 1]
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="i === 0 && latestDecks.length" class="bx-panel mt-5 px-5 py-6 sm:px-8">
+                <h3 class="bx-heading text-2xl">Decks ganadores</h3>
+                <p class="mt-1 text-zinc-300">Los combos con los que {{ latestNames.join(' y ') }} ganó en {{ latest.month_name.toLowerCase() }}.</p>
+                <div v-for="champion in latestDecks" :key="champion.id" data-test="winning-deck" class="mt-6">
+                    <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span v-if="champion.title" class="bx-tag">{{ champion.title }}</span>
+                        <span class="font-bold text-zinc-100 [overflow-wrap:anywhere]">{{ champion.deck.tournament_name }}</span>
+                    </div>
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <ComboCard v-for="(combo, n) in champion.deck.combos" :key="n" :combo="combo" />
                     </div>
                 </div>
             </div>

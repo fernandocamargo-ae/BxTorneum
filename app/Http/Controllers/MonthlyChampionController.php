@@ -23,7 +23,7 @@ class MonthlyChampionController extends Controller
 
     public function index()
     {
-        $groups = MonthlyChampion::with('user:id,nickname,avatar_path')->orderBy('id')->get()
+        $groups = MonthlyChampion::with('user:id,nickname,avatar_path', 'tournament.champion.deck.deckBeyblades.parts')->orderBy('id')->get()
             ->map(function (MonthlyChampion $champion) {
                 $label = (string) $champion->month;
                 $normalized = Str::lower(Str::ascii($label));
@@ -50,6 +50,7 @@ class MonthlyChampionController extends Controller
                     'champion_nickname' => $champion->user?->nickname ?? $champion->champion_nickname,
                     'player_id' => $champion->user?->id,
                     'avatar_url' => $champion->user?->avatar_url,
+                    'deck' => $champion->winningDeck(),
                     'year' => $year,
                     'month_index' => $monthIndex,
                 ];
@@ -77,12 +78,14 @@ class MonthlyChampionController extends Controller
             'champion_nickname' => ['nullable', 'string', 'max:60'],
             'title' => ['nullable', 'string', 'max:60'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'tournament_id' => ['nullable', 'integer', 'exists:tournaments,id'],
         ]);
 
         MonthlyChampion::create([
             'month' => $data['month'],
             'title' => $data['title'] ?? null,
             'user_id' => $data['user_id'] ?? null,
+            'tournament_id' => $data['tournament_id'] ?? null,
             'champion_nickname' => $data['champion_nickname'] ?? null,
             'image_path' => null,
         ]);

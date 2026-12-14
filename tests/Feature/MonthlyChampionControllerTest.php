@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\MonthlyChampion;
+use App\Models\Part;
+use App\Models\Tournament;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -70,6 +72,36 @@ class MonthlyChampionControllerTest extends TestCase
             ->where('groups.0.champions.0.player_id', null)
             ->where('groups.0.champions.0.avatar_url', null)
             ->where('groups.0.champions.0.title', null)
+        );
+    }
+
+    public function test_a_title_linked_to_its_tournament_shows_the_deck_the_champion_won_with(): void
+    {
+        $haydee = User::factory()->create(['nickname' => 'Haydee']);
+        $deck = $haydee->decks()->create(['name' => '13-12-26 mensual', 'visibility' => 'private', 'is_tournament_deck' => true]);
+        $combo = $deck->deckBeyblades()->create(['line' => 'ux', 'position' => 1]);
+        foreach (['blade' => 'Silver Wolf', 'ratchet' => '9-60', 'bit' => 'Free Ball'] as $slot => $name) {
+            $combo->parts()->attach(Part::firstOrCreate(['name' => $name], ['type' => $slot])->id, ['slot' => $slot]);
+        }
+        $tournament = Tournament::create([
+            'name' => 'domingo 13/12/2026', 'type' => 'official', 'status' => 'completed', 'swiss_rounds' => 3,
+            'cut_size' => 4, 'current_round' => 5, 'created_by_user_id' => $haydee->id,
+        ]);
+        $entry = $tournament->entries()->create(['user_id' => $haydee->id, 'deck_id' => $deck->id]);
+        $tournament->update(['champion_entry_id' => $entry->id]);
+        // She changes her tournament deck afterwards: the page keeps the one from that tournament.
+        $deck->delete();
+
+        MonthlyChampion::create(['month' => 'Diciembre 2026', 'title' => 'Torneo mensual', 'user_id' => $haydee->id, 'tournament_id' => $tournament->id]);
+        MonthlyChampion::create(['month' => 'Noviembre 2026', 'champion_nickname' => 'Ricardo']);
+
+        $this->get('/campeones-mensuales')->assertInertia(fn ($page) => $page
+            ->where('groups.0.champions.0.deck', null)
+            ->where('groups.0.champions.1.deck.tournament_name', 'domingo 13/12/2026')
+            ->where('groups.0.champions.1.deck.name', '13-12-26 mensual')
+            ->where('groups.0.champions.1.deck.combos', [
+                ['line' => 'ux', 'parts' => ['blade' => 'Silver Wolf', 'ratchet' => '9-60', 'bit' => 'Free Ball']],
+            ])
         );
     }
 
